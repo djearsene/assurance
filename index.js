@@ -1,4 +1,3 @@
-const bodyparser = require("body-parser");
 const express = require("express");
 const server = express();
 
@@ -8,120 +7,95 @@ server.listen(8000, "localhost", () => {
 
 server.set("view engine", "ejs");
 
-server.use(bodyparser.urlencoded({ extended: true }));
-server.use(bodyparser.json());
+server.use(express.urlencoded({ extended: true }));
+server.use(express.json());
 
 server.use((req, res, next) => {
-  console.log(req.path);
-  next();
-});
-
-server.use((req, res, next) => {
-  console.log(new Date().toUTCString());
+  console.log(`${new Date().toUTCString()} ${req.path}`);
   next();
 });
 
 server.use(express.static("public"));
 
-// Route pour la page "/couleur"
 server.get("/couleur", macouleur);
-
-// Route pour la page "/tarif"
 server.get("/tarif", montarif);
-
-// Route pour le formulaire de calcul du tarif (méthode POST)
 server.post("/tarif", calcultarif);
 server.post("/couleur", calculcouleur);
-/**
- * Fonction de rendu pour la page "/tarif"
- * Cette fonction renvoie la vue "tarif_vue.ejs" avec les données fournies
- */
+
+function getCouleur(tarif) {
+  if (tarif === 4) return "bleu";
+  if (tarif === 3) return "vert";
+  if (tarif === 2) return "orange";
+  if (tarif === 1) return "rouge";
+  return "refusé";
+}
+
 function montarif(req, res) {
-  let age = "";
-  let duree = "";
-  let nbAccident = "";
-  let anciennete = "";
-
-  let data = {
-    tarif: -1,
-    age: age,
-    duree: duree,
-    nbAccident: nbAccident,
-    anciennete: anciennete,
-  };
-  console.log(data)
-
-  res.render("tarif_vue.ejs", data);
+  res.render("tarif_vue.ejs", {
+    tarif: null,
+    couleur: null,
+    refuse: false,
+    age: "",
+    duree: "",
+    nbAccident: "",
+    anciennete: "",
+  });
 }
+
 function macouleur(req, res) {
-  let lt = "";
-  let couleur = "";
-  let data = {
-    couleur: -1,
-    lt: lt
-  };
-  console.log(data)
-  res.render("couleur_vue.ejs", data);
+  res.render("couleur_vue.ejs", { couleur: null, lt: "" });
 }
-/**
- * Fonction de rendu pour la page "/couleur"
- * Cette fonction renvoie la vue "tarif_vue.ejs" avec les données fournies,
- * notamment la couleur correspondante à la valeur "t" reçue dans la requête.
- */
+
 function calculcouleur(req, res) {
-  let lt = req.body.lt;
-  let couleur = "";
-
-  if (lt == 4) couleur = "bleu";
-  else if (lt == 3) couleur = "vert";
-  else if (lt == 2) couleur = "orange";
-  else if (lt == 1) couleur = "rouge";
-  else couleur = "refusé";
-
-  let data = {
-    lt: lt,
-    couleur: couleur
-  };
-
-  res.render("couleur_vue.ejs", data);
+  const lt = parseInt(req.body.lt);
+  const couleur = getCouleur(isNaN(lt) ? -1 : lt);
+  res.render("couleur_vue.ejs", { lt: isNaN(lt) ? "" : lt, couleur });
 }
 
-/**
- * Fonction de calcul du tarif en fonction des données reçues du formulaire
- * Cette fonction calcule le tarif en fonction de l"âge, de la durée, du nombre d"accidents et de l"ancienneté.
- * Elle renvoie la vue "tarif_vue.ejs" avec les données fournies, y compris le tarif calculé.
- */
 function calcultarif(req, res) {
-  let age = req.body.age;
-  let duree = req.body.duree;
-  let nbAccident = req.body.nbAccident;
-  let tarif = 4;
-  let anciennete = req.body.anciennete;
-  let data;
+  const age = parseInt(req.body.age);
+  const duree = parseInt(req.body.duree);
+  const nbAccident = parseInt(req.body.nbAccident);
+  const anciennete = parseInt(req.body.anciennete);
 
-  if (age <= 25 && duree <= 2) tarif = tarif - 3;
-  else if (age <= 25 && duree > 2) tarif = tarif - 2;
-  else if (age > 25 && duree <= 2) tarif = tarif - 1;
-  tarif = tarif - nbAccident;
-  if (tarif <= 0) {
-    res.send("Vous êtes refusé");
-  } else if (anciennete >= 2) {
-    tarif = tarif + 1;
-    if (tarif > 4) tarif = 4;
-    data = {
-      age: age,
-      duree: duree,
-      nbAccident: nbAccident,
-      tarif: tarif
-    };
-    res.render("tarif_vue.ejs", data);
-  } else {
-    data = {
-      "tarif": tarif,
-      age: age,
-      duree: duree,
-      nbAccident: nbAccident
-    };
-    res.render("tarif_vue.ejs", data);
+  if ([age, duree, nbAccident, anciennete].some(isNaN)) {
+    return res.render("tarif_vue.ejs", {
+      tarif: null,
+      couleur: null,
+      refuse: false,
+      age: req.body.age,
+      duree: req.body.duree,
+      nbAccident: req.body.nbAccident,
+      anciennete: req.body.anciennete,
+    });
   }
+
+  let tarif = 4;
+
+  if (age <= 25 && duree <= 2) tarif -= 3;
+  else if (age <= 25 && duree > 2) tarif -= 2;
+  else if (age > 25 && duree <= 2) tarif -= 1;
+
+  tarif -= nbAccident;
+
+  if (tarif > 0 && anciennete >= 2) {
+    tarif = Math.min(tarif + 1, 4);
+  }
+
+  const refuse = tarif <= 0;
+
+  res.render("tarif_vue.ejs", {
+    tarif: refuse ? 0 : tarif,
+    couleur: refuse ? null : getCouleur(tarif),
+    refuse,
+    age,
+    duree,
+    nbAccident,
+    anciennete,
+  });
 }
+
+// Gestion des routes non trouvées
+server.use((req, res) => {
+  res.status(404).send("Page non trouvée");
+});
